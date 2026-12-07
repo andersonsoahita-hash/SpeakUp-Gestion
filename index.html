@@ -414,7 +414,7 @@ const by = (arr, id) => arr.find(x => x.id === id);
 
 const DEFAULT_PARAMS = {
   nom: 'SpeakUp English Institute', slogan: 'Own YOUR English',
-  adresse: '61 NT bis A Ambolokandrina, près de l’arrêt de bus Ambolokandrina, Antananarivo, Madagascar',
+  adresse: '61 NT bis A Ambolokandrina, Antananarivo, Madagascar',
   tel1: '037 98 682 39', tel2: '038 01 407 84', email: '', web: '', nif: '', stat: '', url_site: '',
   prefixe_recu: 'SPK', prix_defaut: '0', capacite_defaut: '12', delai_defaut_jours: '30', alerte_jours: '7', duree_mois: '2',
   email_approbation: '', mention_recu: 'Ce reçu est à conserver. Les frais versés ne sont pas remboursables après le début de la formation.',
@@ -422,7 +422,8 @@ const DEFAULT_PARAMS = {
 };
 
 /* ---------- accès données / règles métier ---------- */
-const P = () => ({ ...DEFAULT_PARAMS, ...(D.parametres || {}) });
+const cleanAdr = a => String(a || '').replace(/,?\s*près de l[’']arrêt de bus Ambolokandrina/i, '');
+const P = () => { const o = { ...DEFAULT_PARAMS, ...(D.parametres || {}) }; o.adresse = cleanAdr(o.adresse); return o; };
 const vagueStatut = v => { const t = today(); return t < v.debut ? 'à venir' : (t > v.fin ? 'terminée' : 'en cours'); };
 const echInfo = e => { // état de l'échéance de paiement d'un étudiant
   const r = solde(e); if (!e || e.statut === 'abandon' || r <= 0) return { etat: 'solde' };
@@ -1078,7 +1079,7 @@ const ATT_MISSIONS = {
   'Assistant(e) administratif(ve)': 'Appui administratif, classement, suivi des dossiers et des échéances.',
   'Administrateur': 'Direction administrative et financière de l’institut, pilotage de l’activité.'
 };
-const ATT_CONTRATS = [['', 'Non précisé'], ['CDI', 'Contrat à durée indéterminée (CDI)'], ['CDD', 'Contrat à durée déterminée (CDD)'], ['Prestation', 'Prestation de service (indépendant)'], ['Stage', 'Stage'], ['Bénévolat', 'Bénévolat']];
+const ATT_CONTRATS = [['', 'Non précisé'], ['CDI', 'Contrat à durée indéterminée (CDI)'], ['CDD', 'Contrat à durée déterminée (CDD)'], ['Prestation', 'Prestataire indépendant'], ['Prestation-debuts', 'Prestataire indépendant — collabore avec l’institut depuis ses débuts'], ['Stage', 'Stage'], ['Bénévolat', 'Bénévolat']];
 const ATT_CONTRAT_TXT = { CDI: 'd’un contrat à durée indéterminée', CDD: 'd’un contrat à durée déterminée', Prestation: 'd’une prestation de service', Stage: 'd’un stage', 'Bénévolat': 'd’une mission bénévole' };
 const MOIS_FR = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 const dateLong = iso => { if (!iso) return ''; const [y, m, d] = String(iso).slice(0, 10).split('-').map(Number); return `${d === 1 ? '1er' : d} ${MOIS_FR[m - 1]} ${y}`; };
@@ -1086,34 +1087,59 @@ const dateLong = iso => { if (!iso) return ''; const [y, m, d] = String(iso).sli
 function attestationHTML(a) {
   const p = P(), fem = a.civilite !== 'M.', civ = { 'M.': 'Monsieur', Mme: 'Madame', Mlle: 'Mademoiselle' }[a.civilite] || a.civilite;
   const certificat = a.type === 'certificat', il = fem ? 'elle' : 'il';
-  const who = `${civ} <b>${esc(String(a.nom).toUpperCase())} ${esc(a.prenoms || '')}</b>`;
-  const naiss = a.date_naissance ? `, né${fem ? 'e' : ''} le ${dateLong(a.date_naissance)}${a.lieu_naissance ? ' à ' + esc(a.lieu_naissance) : ''},` : '';
-  const contrat = a.contrat && ATT_CONTRAT_TXT[a.contrat] ? ` dans le cadre ${ATT_CONTRAT_TXT[a.contrat]}` : '';
-  const periode = certificat ? `a travaillé au sein de notre institut du <b>${dateLong(a.date_debut)}</b> au <b>${dateLong(a.date_fin)}</b>` : `travaille au sein de notre institut depuis le <b>${dateLong(a.date_debut)}</b>`;
-  const pe = 'margin:0 0 14px;text-align:justify';
-  const coords = [p.tel1 || p.tel2 ? 'Tél : ' + esc([p.tel1, p.tel2].filter(Boolean).join(' / ')) : '', p.email ? esc(p.email) : '', p.nif ? 'NIF : ' + esc(p.nif) : '', p.stat ? 'STAT : ' + esc(p.stat) : ''].filter(Boolean).join(' · ');
-  const annule = a.statut === 'annule' ? `<div style="text-align:center;color:#A92B3A;font-weight:bold;border:2px solid #A92B3A;padding:6px;margin:0 0 14px;font-size:13px">DOCUMENT ANNULÉ${a.motif_annulation ? ' — ' + esc(a.motif_annulation) : ''}</div>` : '';
-  return `<div style="font-family:Arial,Helvetica,sans-serif;color:#16203A;width:100%;max-width:720px;margin:0 auto;padding:8px 14px;font-size:14px;line-height:1.7">
-  <table width="100%" cellspacing="0" cellpadding="0" style="border-bottom:3px solid #F5CB4A;padding-bottom:10px;margin-bottom:6px"><tr>
-   <td width="110" valign="middle"><img src="__LOGO__" width="96" alt=""></td>
-   <td align="right" valign="middle" style="font-size:12px;color:#41507A;line-height:1.5"><b style="font-size:17px;color:#14238A">${esc(p.nom)}</b><br>${esc(p.slogan || '')}<br>${esc(p.adresse)}<br>${coords}</td></tr></table>
+  const NAVY = '#14238A', GOLD = '#F5CB4A', RED = '#A92B3A', GREY = '#5F6B85';
+  const hl = t => `<b style="color:${NAVY};border-bottom:1.5px solid ${GOLD}">${t}</b>`;
+  const NOM = esc(String(a.nom).toUpperCase()), PRE = esc(a.prenoms || '');
+  const debuts = a.contrat === 'Prestation-debuts', presta = a.contrat === 'Prestation' || debuts;
+  const statut = debuts ? 'Prestataire indépendant, en collaboration avec l’institut depuis ses débuts' : ({ Prestation: 'Prestataire indépendant', CDI: 'Contrat à durée indéterminée (CDI)', CDD: 'Contrat à durée déterminée (CDD)', Stage: 'Stagiaire', 'Bénévolat': 'Bénévole' }[a.contrat] || '');
+  const naissTxt = a.date_naissance ? `${dateLong(a.date_naissance)}${a.lieu_naissance ? ' à ' + esc(a.lieu_naissance) : ''}` : (a.lieu_naissance ? esc(a.lieu_naissance) : '');
+  const periode = certificat ? `du ${dateLong(a.date_debut)} au ${dateLong(a.date_fin)}` : `depuis le ${dateLong(a.date_debut)} — en poste`;
+  const row = (k, v) => v ? `<tr><td style="padding:7px 12px;width:34%;font-size:12px;color:${GREY};border-bottom:1px solid #DDE3F2;text-transform:uppercase;letter-spacing:.8px">${k}</td><td style="padding:7px 12px;font-size:14.5px;font-weight:bold;color:${NAVY};border-bottom:1px solid #DDE3F2">${v}</td></tr>` : '';
+  const verbe = certificat ? (presta ? 'a collaboré avec' : 'a travaillé au sein de') : (presta ? 'collabore avec' : 'travaille au sein de');
+  const depuis = debuts ? (certificat ? `depuis ses débuts, du ${hl(dateLong(a.date_debut))} au ${hl(dateLong(a.date_fin))}` : `depuis ses débuts, à compter du ${hl(dateLong(a.date_debut))}`) : (certificat ? `du ${hl(dateLong(a.date_debut))} au ${hl(dateLong(a.date_fin))}` : `depuis le ${hl(dateLong(a.date_debut))}`);
+  const qualite = presta ? `en qualité de prestataire indépendant, au poste de ${hl(esc(a.poste))}` : `en qualité de ${hl(esc(a.poste))}`;
+  const items = String(a.missions || '').split(/;|\n/).map(x => x.trim().replace(/\.$/, '')).filter(Boolean).map(x => x.charAt(0).toUpperCase() + x.slice(1));
+  const missions = items.length > 1
+    ? `<ul style="margin:6px 0 0;padding:0 0 0 4px;list-style:none">${items.map(x => `<li style="margin:0 0 5px;padding-left:16px;text-indent:-16px;font-size:13.5px"><span style="color:${GOLD};font-size:12px">&#9632;</span>&nbsp; ${esc(x)}.</li>`).join('')}</ul>`
+    : `<div style="margin-top:4px;font-size:13.5px">${esc(items[0] || '')}.</div>`;
+  const pe = 'margin:0 0 13px;text-align:justify;font-size:14px;line-height:1.75';
+  const coords = [p.tel1 || p.tel2 ? 'Tél : ' + esc([p.tel1, p.tel2].filter(Boolean).join(' / ')) : '', p.email ? esc(p.email) : '', p.nif ? 'NIF : ' + esc(p.nif) : '', p.stat ? 'STAT : ' + esc(p.stat) : ''].filter(Boolean).join('  ·  ');
+  const annule = a.statut === 'annule' ? `<div style="text-align:center;color:${RED};font-weight:bold;border:2px solid ${RED};padding:6px;margin:0 0 12px;font-size:13px">DOCUMENT ANNULÉ${a.motif_annulation ? ' — ' + esc(a.motif_annulation) : ''}</div>` : '';
+  return `<div style="font-family:Arial,Helvetica,sans-serif;color:#16203A;width:100%;max-width:700px;margin:0 auto;border:2.5px solid ${NAVY};padding:4px;box-sizing:border-box;background:#fff">
+ <div style="border:1px solid ${GOLD};padding:22px 32px 0;min-height:960px;box-sizing:border-box">
+  <table width="100%" cellspacing="0" cellpadding="0"><tr>
+   <td width="120" valign="middle"><img src="__LOGO__" width="104" alt=""></td>
+   <td align="right" valign="middle" style="font-size:12px;color:#41507A;line-height:1.55"><b style="font-size:19px;color:${NAVY};letter-spacing:.3px">${esc(p.nom)}</b><br><i style="color:${RED}">${esc(p.slogan || '')}</i><br>${esc(p.adresse)}<br>${coords}</td></tr></table>
+  <div style="height:4px;background:${NAVY};margin:12px 0 2px"></div><div style="height:2px;background:${GOLD};margin-bottom:26px"></div>
   ${annule}
-  <div style="text-align:center;margin:38px 0 4px;font-size:25px;font-weight:bold;letter-spacing:2px;color:#14238A">${certificat ? 'CERTIFICAT DE TRAVAIL' : 'ATTESTATION DE TRAVAIL'}</div>
-  <div style="text-align:center;font-size:12px;color:#5F6B85;margin-bottom:6px">N° ${esc(a.numero)}</div>
-  <div style="width:70px;height:3px;background:#A92B3A;margin:0 auto 34px"></div>
-  <p style="${pe}">La direction de <b>${esc(p.nom)}</b>, centre de formation en anglais situé ${esc(p.adresse)}, certifie par la présente que ${who}${naiss} ${periode}, en qualité de <b>${esc(a.poste)}</b>${contrat}.</p>
-  ${a.missions ? `<p style="${pe}"><b>Missions confiées :</b> ${esc(a.missions)}</p>` : ''}
+  <div style="text-align:center;font-size:27px;font-weight:bold;letter-spacing:4px;color:${NAVY}">${certificat ? 'CERTIFICAT DE TRAVAIL' : 'ATTESTATION DE TRAVAIL'}</div>
+  <div style="text-align:center;margin:8px 0 26px;font-size:12px;color:${GREY};letter-spacing:1px">N° ${esc(a.numero)}</div>
+  <p style="${pe}">La direction de <b>${esc(p.nom)}</b>, centre de formation en anglais situé à ${esc(p.adresse)}, atteste par la présente que :</p>
+  <table width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #C9D3EE;border-left:5px solid ${GOLD};background:#F4F6FC;margin:0 0 18px">
+   ${row('Nom', NOM)}${row('Prénoms', PRE)}${row('Né' + (fem ? 'e' : '') + ' le', naissTxt)}${row('Poste occupé', esc(a.poste))}${row('Statut', esc(statut))}${row('Période', esc(periode))}
+  </table>
+  <p style="${pe}">${civ} ${hl(NOM + (PRE ? ' ' + PRE : ''))} ${verbe} notre institut ${depuis}, ${qualite}.</p>
+  ${items.length ? `<div style="margin:0 0 14px"><div style="font-size:12px;color:${GREY};text-transform:uppercase;letter-spacing:1px;font-weight:bold">Missions réalisées</div>${missions}</div>` : ''}
   ${certificat && num(a.libre) ? `<p style="${pe}">À l’issue de cette période, ${il} quitte l’institut <b>libre de tout engagement</b>.</p>` : ''}
-  <p style="${pe}">${certificat ? 'Le présent certificat' : 'La présente attestation'} est délivré${certificat ? '' : 'e'} à ${fem ? 'l’intéressée' : 'l’intéressé'}, à ${fem ? 'sa' : 'sa'} demande, pour servir et valoir ce que de droit.</p>
-  <div style="text-align:right;margin:30px 0 4px">Fait à ${esc(a.lieu || 'Antananarivo')}, le ${dateLong(String(a.date).slice(0, 10))}</div>
-  <table width="100%" cellspacing="0" cellpadding="0" style="margin-top:6px"><tr>
-   <td width="50%" valign="bottom" style="font-size:11.5px;color:#5F6B85;padding-top:4px">${p.cachet_img ? `<img src="${p.cachet_img}" style="max-height:120px;max-width:200px" alt="Cachet">` : 'Cachet de l’institut'}</td>
-   <td width="50%" valign="top" align="center"><b>Pour l’institut</b><br><span style="font-size:12.5px">${esc(a.fonction || 'La Direction')}</span>${p.sig_img ? `<div style="height:78px;padding-top:4px"><img src="${p.sig_img}" style="max-height:72px;max-width:190px" alt="Signature"></div>` : '<div style="height:62px"></div>'}<b>${esc(a.signataire)}</b></td></tr></table>
-  <div style="margin-top:26px;text-align:center;font-size:10.5px;color:#7a869f;border-top:1px dashed #bbb;padding-top:8px">Document n° ${esc(a.numero)} délivré par ${esc(p.nom)} — toute copie doit porter le cachet et la signature de l’institut.</div></div>`;
+  <p style="${pe}">${certificat ? 'Le présent certificat' : 'La présente attestation'} est délivré${certificat ? '' : 'e'} à l’intéressé${fem ? 'e' : ''}, à sa demande, pour servir et valoir ce que de droit.</p>
+  <div style="text-align:right;margin:22px 0 6px;font-size:14px">Fait à ${esc(a.lieu || 'Antananarivo')}, le ${dateLong(String(a.date).slice(0, 10))}</div>
+  <table width="100%" cellspacing="0" cellpadding="0"><tr>
+   <td width="45%" valign="bottom" style="font-size:11px;color:${GREY};padding-top:4px">${p.cachet_img ? `<img src="${p.cachet_img}" style="max-height:120px;max-width:200px" alt="Cachet">` : '<div style="height:96px;width:150px;border:1px dashed #C4CBE0;text-align:center;line-height:96px">Cachet de l’institut</div>'}</td>
+   <td width="55%" valign="top" align="center"><b style="font-size:14px">Pour l’institut</b><br><span style="font-size:12.5px;color:${GREY}">${esc(a.fonction || 'La Direction')}</span>${p.sig_img ? `<div style="height:80px;padding-top:4px"><img src="${p.sig_img}" style="max-height:74px;max-width:190px" alt="Signature"></div>` : '<div style="height:70px"></div>'}<b style="font-size:14px;border-top:1px solid ${NAVY};padding-top:4px">${esc(a.signataire)}</b></td></tr></table>
+  <div style="margin:26px -32px 0;background:${NAVY};color:#fff;text-align:center;font-size:10.5px;padding:9px 12px;letter-spacing:.4px">${esc(p.nom)} · ${esc(p.adresse)}<br>Document n° ${esc(a.numero)} — toute copie doit porter le cachet et la signature de l’institut.</div>
+ </div></div>`;
 }
 const attestationDoc = a => `<html><head><meta charset="utf-8"><style>body{margin:22px 30px;font-family:Arial,Helvetica,sans-serif}</style></head><body>${attestationHTML(a)}</body></html>`;
 const attTitre = a => a.type === 'certificat' ? 'Certificat de travail' : 'Attestation de travail';
 
+const titleCase = t => String(t || '').trim().toLowerCase().replace(/(^|[\s\-’'])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
+function splitName(full) {
+  const t = String(full || '').trim().split(/\s+/).filter(Boolean); if (!t.length) return { nom: '', prenoms: '' };
+  const up = w => w.length > 1 && w === w.toUpperCase() && w !== w.toLowerCase();
+  let i = 0; while (i < t.length && up(t[i])) i++;
+  if (i === 0 || i === t.length) i = 1;
+  return { nom: t.slice(0, i).join(' ').toUpperCase(), prenoms: titleCase(t.slice(i).join(' ')) };
+}
 function attTable() {
   const q = (S.f.aq || '').toLowerCase(); const list = (D.attestations || []).filter(a => !q || `${a.numero} ${a.nom} ${a.prenoms} ${a.poste}`.toLowerCase().includes(q)).sort((a, b) => String(b.date).localeCompare(String(a.date)));
   if (!list.length) return empty('Aucun document', 'Clique sur « Nouveau certificat » pour en créer un.');
@@ -1484,7 +1510,11 @@ const A = {
     ${fld('Remplir à partir de', 'source', '', { type: 'select', options: src, w: 'w6', opt: 1 })}
     ${fld('Civilité', 'civilite', 'M.', { type: 'select', options: [['M.', 'Monsieur'], ['Mme', 'Madame'], ['Mlle', 'Mademoiselle']] })}
     ${fld('Nom', 'nom', '', { req: 1 })}${fld('Prénoms', 'prenoms', '', { opt: 1 })}
-    ${fld('Né(e) le', 'date_naissance', '', { type: 'date', opt: 1 })}${fld('Lieu de naissance', 'lieu_naissance', '', { opt: 1 })}
+    <div class="f"><label>Date de naissance <span class="opt">(facultatif)</span></label><input type="hidden" name="date_naissance"><div style="display:grid;grid-template-columns:70px 1fr 90px;gap:6px">
+      <select data-dn="j"><option value="">Jour</option>${Array.from({ length: 31 }, (_, i) => `<option>${i + 1}</option>`).join('')}</select>
+      <select data-dn="m"><option value="">Mois</option>${MOIS_FR.map((m, i) => `<option value="${i + 1}">${m}</option>`).join('')}</select>
+      <select data-dn="a"><option value="">Année</option>${Array.from({ length: new Date().getFullYear() - 15 - 1939 }, (_, i) => new Date().getFullYear() - 16 - i).map(y => `<option>${y}</option>`).join('')}</select></div></div>
+    ${fld('Lieu de naissance', 'lieu_naissance', '', { opt: 1 })}
     <div class="f w6"><label>Poste occupé</label><input name="poste" list="attPostes" required placeholder="Choisis ou écris le poste"><datalist id="attPostes">${ATT_POSTES.map(x => `<option value="${esc(x)}">`).join('')}</datalist><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">${ATT_POSTES.map(x => `<button type="button" class="btn sm" data-poste="${esc(x)}">${esc(x)}</button>`).join('')}</div></div>
     ${fld('Type de contrat', 'contrat', '', { type: 'select', options: ATT_CONTRATS, opt: 1 })}
     ${fld('E-mail de la personne', 'email', '', { type: 'email', opt: 1, hint: 'Pour lui envoyer le PDF.' })}
@@ -1496,13 +1526,17 @@ const A = {
     ${fld('Fait à', 'lieu', last.lieu || 'Antananarivo')}
     <label class="f w6" style="display:flex;flex-direction:row;gap:8px;align-items:center;justify-content:flex-start;text-align:left;font-weight:600"><input type="checkbox" name="envoyer" style="width:auto;flex:none"> Envoyer le PDF par e-mail dès la création (si une adresse est renseignée)</label>
     </div><div class="foot"><button type="button" class="btn" data-act="closeModal">Annuler</button><button class="btn primary">${ic('plus')} Créer le document</button></div></form>`, { wide: true });
-    const f = $('form', ov), miss = f.missions; let dirty = false; miss.addEventListener('input', () => { dirty = true; });
+    const f = $('form', ov), miss = f.missions;
+    const dn = () => { const [j, m, y] = ['j', 'm', 'a'].map(k => $(`[data-dn=${k}]`, f).value); f.date_naissance.value = j && m && y ? `${y}-${String(m).padStart(2, '0')}-${String(j).padStart(2, '0')}` : ''; };
+    $$('[data-dn]', f).forEach(x => x.addEventListener('change', dn));
+    f.nom.addEventListener('blur', () => { f.nom.value = f.nom.value.trim().toUpperCase(); });
+    f.prenoms.addEventListener('blur', () => { f.prenoms.value = titleCase(f.prenoms.value); }); let dirty = false; miss.addEventListener('input', () => { dirty = true; });
     $$('[data-poste]', f).forEach(b => b.addEventListener('click', () => { f.poste.value = b.dataset.poste; f.poste.dispatchEvent(new Event('input')); }));
     f.poste.addEventListener('input', () => { if (!dirty && ATT_MISSIONS[f.poste.value]) miss.value = ATT_MISSIONS[f.poste.value]; });
     f.source.addEventListener('change', () => {
       const [k, id] = f.source.value.split(':'); if (!k) return;
       const x = by(k === 'f' ? D.formateurs : D.utilisateurs, id); if (!x) return;
-      f.nom.value = x.nom || ''; f.prenoms.value = ''; if (x.email) f.email.value = x.email;
+      const sp = splitName(x.nom || ''); f.nom.value = sp.nom; f.prenoms.value = sp.prenoms; if (x.email) f.email.value = x.email;
       const poste = k === 'f' ? 'Formateur d’anglais' : (x.role === 'admin' ? 'Administrateur' : 'Secrétaire / Gestionnaire'); f.poste.value = poste; if (!dirty) miss.value = ATT_MISSIONS[poste] || '';
       toast('Vérifie le nom et les prénoms avant de créer le document.', 'ok');
     });
@@ -1602,7 +1636,7 @@ const FORMS = {
     if (!f.nom || !f.poste || !f.date_debut || !f.signataire) throw new Error('Nom, poste, date de début et signataire sont obligatoires.');
     if (f.date_fin && f.date_fin < f.date_debut) throw new Error('La date de fin est avant la date de début.');
     if (f.email && !emailOK(f.email)) throw new Error('Adresse e-mail invalide (ou laisse vide).');
-    const rec = { civilite: f.civilite, nom: f.nom, prenoms: f.prenoms || '', date_naissance: f.date_naissance || '', lieu_naissance: f.lieu_naissance || '', poste: f.poste, contrat: f.contrat || '', date_debut: f.date_debut, date_fin: f.date_fin || '', missions: f.missions || '', libre: f.libre ? 1 : 0, lieu: f.lieu || 'Antananarivo', signataire: f.signataire, fonction: f.fonction || '', email: f.email || '' };
+    const rec = { civilite: f.civilite, nom: f.nom.toUpperCase(), prenoms: titleCase(f.prenoms || ''), date_naissance: f.date_naissance || '', lieu_naissance: f.lieu_naissance || '', poste: f.poste, contrat: f.contrat || '', date_debut: f.date_debut, date_fin: f.date_fin || '', missions: f.missions || '', libre: f.libre ? 1 : 0, lieu: f.lieu || 'Antananarivo', signataire: f.signataire, fonction: f.fonction || '', email: f.email || '' };
     const r = await api('createAttestation', { rec }); const a = r.attestation;
     await refresh(true); $$('#overlays .overlay').forEach(o => o.remove()); render(); showAttestation(a, { fresh: true });
     if (f.envoyer && a.email) { try { await sendAttestationMail(a); } catch (e) { toast('Document créé, mais e-mail non envoyé : ' + e.message, 'err'); } }
