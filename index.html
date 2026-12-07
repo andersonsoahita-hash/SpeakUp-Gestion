@@ -1087,35 +1087,35 @@ const dateLong = iso => { if (!iso) return ''; const [y, m, d] = String(iso).sli
 function attestationHTML(a) {
   const p = P(), fem = a.civilite !== 'M.', civ = { 'M.': 'Monsieur', Mme: 'Madame', Mlle: 'Mademoiselle' }[a.civilite] || a.civilite;
   const certificat = a.type === 'certificat', il = fem ? 'elle' : 'il';
-  const NAVY = '#14238A', GOLD = '#F5CB4A', RED = '#A92B3A', GREY = '#5F6B85';
-  const hl = t => `<b style="color:${NAVY};border-bottom:1.5px solid ${GOLD}">${t}</b>`;
+  const NAVY = '#14238A', GOLD = '#A8893A', RED = '#A92B3A', GREY = '#5F6B85', FONT = "Georgia,'Times New Roman',Times,serif";
+  const hl = t => `<b style="color:${NAVY}">${t}</b>`;
   const NOM = esc(String(a.nom).toUpperCase()), PRE = esc(a.prenoms || '');
   const debuts = a.contrat === 'Prestation-debuts', presta = a.contrat === 'Prestation' || debuts;
   const statut = debuts ? 'Prestataire indépendant, en collaboration avec l’institut depuis ses débuts' : ({ Prestation: 'Prestataire indépendant', CDI: 'Contrat à durée indéterminée (CDI)', CDD: 'Contrat à durée déterminée (CDD)', Stage: 'Stagiaire', 'Bénévolat': 'Bénévole' }[a.contrat] || '');
   const naissTxt = a.date_naissance ? `${dateLong(a.date_naissance)}${a.lieu_naissance ? ' à ' + esc(a.lieu_naissance) : ''}` : (a.lieu_naissance ? esc(a.lieu_naissance) : '');
   const periode = certificat ? `du ${dateLong(a.date_debut)} au ${dateLong(a.date_fin)}` : `depuis le ${dateLong(a.date_debut)} — en poste`;
-  const row = (k, v) => v ? `<tr><td style="padding:7px 12px;width:34%;font-size:12px;color:${GREY};border-bottom:1px solid #DDE3F2;text-transform:uppercase;letter-spacing:.8px">${k}</td><td style="padding:7px 12px;font-size:14.5px;font-weight:bold;color:${NAVY};border-bottom:1px solid #DDE3F2">${v}</td></tr>` : '';
+  const row = (k, v) => v ? `<tr><td style="padding:8px 12px;width:34%;font-size:11.5px;color:${NAVY};background:#EEF1F8;border-bottom:1px solid #C9D3EE;border-right:1px solid #C9D3EE;text-transform:uppercase;letter-spacing:1px;font-family:Arial,Helvetica,sans-serif">${k}</td><td style="padding:8px 12px;font-size:15px;font-weight:bold;color:${NAVY};border-bottom:1px solid #C9D3EE">${v}</td></tr>` : '';
   const verbe = certificat ? (presta ? 'a collaboré avec' : 'a travaillé au sein de') : (presta ? 'collabore avec' : 'travaille au sein de');
   const depuis = debuts ? (certificat ? `depuis ses débuts, du ${hl(dateLong(a.date_debut))} au ${hl(dateLong(a.date_fin))}` : `depuis ses débuts, à compter du ${hl(dateLong(a.date_debut))}`) : (certificat ? `du ${hl(dateLong(a.date_debut))} au ${hl(dateLong(a.date_fin))}` : `depuis le ${hl(dateLong(a.date_debut))}`);
   const qualite = presta ? `en qualité de prestataire indépendant, au poste de ${hl(esc(a.poste))}` : `en qualité de ${hl(esc(a.poste))}`;
   const items = String(a.missions || '').split(/;|\n/).map(x => x.trim().replace(/\.$/, '')).filter(Boolean).map(x => x.charAt(0).toUpperCase() + x.slice(1));
   const missions = items.length > 1
-    ? `<ul style="margin:6px 0 0;padding:0 0 0 4px;list-style:none">${items.map(x => `<li style="margin:0 0 5px;padding-left:16px;text-indent:-16px;font-size:13.5px"><span style="color:${GOLD};font-size:12px">&#9632;</span>&nbsp; ${esc(x)}.</li>`).join('')}</ul>`
-    : `<div style="margin-top:4px;font-size:13.5px">${esc(items[0] || '')}.</div>`;
-  const pe = 'margin:0 0 13px;text-align:justify;font-size:14px;line-height:1.75';
+    ? `<ul style="margin:6px 0 0;padding:0 0 0 4px;list-style:none">${items.map(x => `<li style="margin:0 0 5px;padding-left:16px;text-indent:-16px;font-size:14.5px"><span style="color:${NAVY};font-size:10px">&#9632;</span>&nbsp; ${esc(x)}.</li>`).join('')}</ul>`
+    : `<div style="margin-top:4px;font-size:14.5px">${esc(items[0] || '')}</div>`;
+  const pe = 'margin:0 0 14px;text-align:justify;font-size:15px;line-height:1.8';
   const coords = [p.tel1 || p.tel2 ? 'Tél : ' + esc([p.tel1, p.tel2].filter(Boolean).join(' / ')) : '', p.email ? esc(p.email) : '', p.nif ? 'NIF : ' + esc(p.nif) : '', p.stat ? 'STAT : ' + esc(p.stat) : ''].filter(Boolean).join('  ·  ');
   const annule = a.statut === 'annule' ? `<div style="text-align:center;color:${RED};font-weight:bold;border:2px solid ${RED};padding:6px;margin:0 0 12px;font-size:13px">DOCUMENT ANNULÉ${a.motif_annulation ? ' — ' + esc(a.motif_annulation) : ''}</div>` : '';
-  return `<div style="font-family:Arial,Helvetica,sans-serif;color:#16203A;width:100%;max-width:700px;margin:0 auto;border:2.5px solid ${NAVY};padding:4px;box-sizing:border-box;background:#fff">
- <div style="border:1px solid ${GOLD};padding:22px 32px 0;min-height:960px;box-sizing:border-box">
+  return `<div style="font-family:${FONT};color:#16203A;width:100%;max-width:700px;margin:0 auto;border:2px solid ${NAVY};padding:5px;box-sizing:border-box;background:#fff">
+ <div style="border:1px solid ${GOLD};padding:24px 34px 0;min-height:960px;box-sizing:border-box">
   <table width="100%" cellspacing="0" cellpadding="0"><tr>
    <td width="120" valign="middle"><img src="__LOGO__" width="104" alt=""></td>
-   <td align="right" valign="middle" style="font-size:12px;color:#41507A;line-height:1.55"><b style="font-size:19px;color:${NAVY};letter-spacing:.3px">${esc(p.nom)}</b><br><i style="color:${RED}">${esc(p.slogan || '')}</i><br>${esc(p.adresse)}<br>${coords}</td></tr></table>
-  <div style="height:4px;background:${NAVY};margin:12px 0 2px"></div><div style="height:2px;background:${GOLD};margin-bottom:26px"></div>
+   <td align="right" valign="middle" style="font-size:12px;color:#41507A;line-height:1.55;font-family:Arial,Helvetica,sans-serif"><b style="font-size:19px;color:${NAVY};letter-spacing:.3px">${esc(p.nom)}</b><br><i style="color:${GREY}">${esc(p.slogan || '')}</i><br>${esc(p.adresse)}<br>${coords}</td></tr></table>
+  <div style="height:1.5px;background:${NAVY};margin:14px 0 30px"></div>
   ${annule}
-  <div style="text-align:center;font-size:27px;font-weight:bold;letter-spacing:4px;color:${NAVY}">${certificat ? 'CERTIFICAT DE TRAVAIL' : 'ATTESTATION DE TRAVAIL'}</div>
-  <div style="text-align:center;margin:8px 0 26px;font-size:12px;color:${GREY};letter-spacing:1px">N° ${esc(a.numero)}</div>
+  <div style="text-align:center;font-size:30px;font-weight:bold;letter-spacing:5px;color:${NAVY}">${certificat ? 'CERTIFICAT DE TRAVAIL' : 'ATTESTATION DE TRAVAIL'}</div>
+  <div style="text-align:center;margin:10px 0 30px;font-size:12px;color:${GREY};letter-spacing:1px;font-family:Arial,Helvetica,sans-serif">N° ${esc(a.numero)}</div>
   <p style="${pe}">La direction de <b>${esc(p.nom)}</b>, centre de formation en anglais situé à ${esc(p.adresse)}, atteste par la présente que :</p>
-  <table width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #C9D3EE;border-left:5px solid ${GOLD};background:#F4F6FC;margin:0 0 18px">
+  <table width="100%" cellspacing="0" cellpadding="0" style="border:1px solid ${NAVY};border-collapse:collapse;margin:0 0 20px">
    ${row('Nom', NOM)}${row('Prénoms', PRE)}${row('Né' + (fem ? 'e' : '') + ' le', naissTxt)}${row('Poste occupé', esc(a.poste))}${row('Statut', esc(statut))}${row('Période', esc(periode))}
   </table>
   <p style="${pe}">${civ} ${hl(NOM + (PRE ? ' ' + PRE : ''))} ${verbe} notre institut ${depuis}, ${qualite}.</p>
@@ -1126,7 +1126,7 @@ function attestationHTML(a) {
   <table width="100%" cellspacing="0" cellpadding="0"><tr>
    <td width="45%" valign="bottom" style="font-size:11px;color:${GREY};padding-top:4px">${p.cachet_img ? `<img src="${p.cachet_img}" style="max-height:120px;max-width:200px" alt="Cachet">` : '<div style="height:96px;width:150px;border:1px dashed #C4CBE0;text-align:center;line-height:96px">Cachet de l’institut</div>'}</td>
    <td width="55%" valign="top" align="center"><b style="font-size:14px">Pour l’institut</b><br><span style="font-size:12.5px;color:${GREY}">${esc(a.fonction || 'La Direction')}</span>${p.sig_img ? `<div style="height:80px;padding-top:4px"><img src="${p.sig_img}" style="max-height:74px;max-width:190px" alt="Signature"></div>` : '<div style="height:70px"></div>'}<b style="font-size:14px;border-top:1px solid ${NAVY};padding-top:4px">${esc(a.signataire)}</b></td></tr></table>
-  <div style="margin:26px -32px 0;background:${NAVY};color:#fff;text-align:center;font-size:10.5px;padding:9px 12px;letter-spacing:.4px">${esc(p.nom)} · ${esc(p.adresse)}<br>Document n° ${esc(a.numero)} — toute copie doit porter le cachet et la signature de l’institut.</div>
+  <div style="margin:30px 0 0;border-top:1.5px solid ${NAVY};color:${GREY};text-align:center;font-size:10.5px;padding:10px 0 14px;font-family:Arial,Helvetica,sans-serif">${esc(p.nom)} · ${esc(p.adresse)}<br>Document n° ${esc(a.numero)} — toute copie doit porter le cachet et la signature de l’institut.</div>
  </div></div>`;
 }
 const attestationDoc = a => `<html><head><meta charset="utf-8"><style>body{margin:22px 30px;font-family:Arial,Helvetica,sans-serif}</style></head><body>${attestationHTML(a)}</body></html>`;
