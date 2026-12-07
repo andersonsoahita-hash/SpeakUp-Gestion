@@ -406,7 +406,7 @@ const ICONS = {
 const ic = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${ICONS[n] || ''}"/></svg>`;
 
 /* ---------- état ---------- */
-const TABLES = ['vagues', 'formateurs', 'groupes', 'etudiants', 'recus', 'presences', 'seances', 'deblocages', 'lecons', 'bibliotheque', 'mails', 'journal', 'utilisateurs'];
+const TABLES = ['vagues', 'formateurs', 'groupes', 'etudiants', 'recus', 'presences', 'seances', 'deblocages', 'lecons', 'bibliotheque', 'mails', 'journal', 'utilisateurs', 'attestations'];
 const S = { user: null, token: null, route: 'dashboard', params: {}, lastSync: null, online: true };
 let D = { parametres: {} }; TABLES.forEach(t => D[t] = []);
 const by = (arr, id) => arr.find(x => x.id === id);
@@ -563,7 +563,7 @@ const Demo = {
       }
       case 'bootstrap': {
         need(); const out = { parametres: s.parametres };
-        TABLES.forEach(k => out[k] = s[k]);
+        TABLES.forEach(k => out[k] = s[k] || []);
         if (user.role !== 'admin') { out.journal = []; out.utilisateurs = []; } else out.utilisateurs = s.utilisateurs.map(this.clean);
         return JSON.parse(JSON.stringify(out));
       }
@@ -618,6 +618,22 @@ const Demo = {
       case 'voidRecu': {
         need(); chk(p.code); const r = s.recus.find(x => x.id === p.id); if (!r) throw new Error('Reçu introuvable.');
         r.statut = 'annule'; r.motif_annulation = p.motif || ''; this.log(user, 'Annulation reçu', `${r.numero} — ${p.motif || ''}`); this.persist(); return { ok: 1 };
+      }
+      case 'createAttestation': {
+        need(['admin']); s.attestations = s.attestations || []; const r = p.rec || {};
+        if (!r.nom || !r.poste || !r.date_debut || !r.signataire) throw new Error('Nom, poste, date de début et signataire sont obligatoires.');
+        if (r.date_fin && r.date_fin < r.date_debut) throw new Error('Date de fin invalide.');
+        const y = today().slice(0, 4), n = s.attestations.filter(x => String(x.numero).includes('-' + y + '-')).length + 1;
+        const rec = { ...r, id: uid('a'), numero: 'ATT-' + y + '-' + String(n).padStart(4, '0'), date: nowISO(), type: r.date_fin ? 'certificat' : 'attestation', libre: r.date_fin && r.libre ? 1 : 0, statut: 'valide', motif_annulation: '', email_envoye: 0, cree_par: user.nom };
+        s.attestations.unshift(rec); this.log(user, 'Certificat de travail', `${rec.numero} · ${rec.nom} · ${rec.poste}`); this.persist(); return { attestation: rec };
+      }
+      case 'voidAttestation': {
+        need(['admin']); chk(p.code); const a = (s.attestations || []).find(x => x.id === p.id); if (!a) throw new Error('Document introuvable.');
+        a.statut = 'annule'; a.motif_annulation = p.motif || ''; this.log(user, 'Annulation certificat', `${a.numero} — ${p.motif || ''}`); this.persist(); return { ok: 1 };
+      }
+      case 'sendAttestation': {
+        need(['admin']); const a = (s.attestations || []).find(x => x.id === p.id); if (a) a.email_envoye = 1;
+        this.log(user, 'Certificat envoyé par e-mail (démo)', a?.numero); this.persist(); return { ok: 1, demo: true };
       }
       case 'saveAttendance': {
         need(['admin', 'gestion']); s.presences = s.presences.filter(x => !(x.groupe_id === p.groupe_id && x.date === p.date));
@@ -1012,6 +1028,81 @@ function receiptTable() {
 V.recus = () => `${pageHead('Reçus', 'Chaque inscription et chaque versement génère un reçu numéroté, enregistré dans la base.')}
   <div class="card"><div class="toolbar"><input class="grow" type="search" placeholder="N° de reçu, nom, matricule…" value="${esc(S.f.rq)}" data-filter="rq"><select data-filter="rstatut"><option value="">Tous</option><option value="valide" ${S.f.rstatut === 'valide' ? 'selected' : ''}>Valides</option><option value="annule" ${S.f.rstatut === 'annule' ? 'selected' : ''}>Annulés</option></select></div><div id="recList">${receiptTable()}</div></div>`;
 
+
+/* ===== Certificats de travail (personnel) ===== */
+const ATT_POSTES = ['Formateur d’anglais', 'Community Manager', 'Secrétaire / Gestionnaire', 'Responsable pédagogique', 'Agent d’accueil', 'Assistant(e) administratif(ve)', 'Administrateur'];
+const ATT_MISSIONS = {
+  'Formateur d’anglais': 'Animation des cours d’anglais, préparation des séances, suivi de l’assiduité et de la progression des apprenants.',
+  'Community Manager': 'Gestion des réseaux sociaux de l’institut, création de contenus, animation de la communauté et relation avec les prospects.',
+  'Secrétaire / Gestionnaire': 'Accueil des apprenants, inscriptions, encaissements, suivi administratif et gestion des dossiers.',
+  'Responsable pédagogique': 'Coordination de l’équipe de formateurs, suivi du programme et de la qualité des enseignements.',
+  'Agent d’accueil': 'Accueil et orientation des visiteurs et des apprenants, standard téléphonique.',
+  'Assistant(e) administratif(ve)': 'Appui administratif, classement, suivi des dossiers et des échéances.',
+  'Administrateur': 'Direction administrative et financière de l’institut, pilotage de l’activité.'
+};
+const ATT_CONTRATS = [['', 'Non précisé'], ['CDI', 'Contrat à durée indéterminée (CDI)'], ['CDD', 'Contrat à durée déterminée (CDD)'], ['Prestation', 'Prestation de service (indépendant)'], ['Stage', 'Stage'], ['Bénévolat', 'Bénévolat']];
+const ATT_CONTRAT_TXT = { CDI: 'd’un contrat à durée indéterminée', CDD: 'd’un contrat à durée déterminée', Prestation: 'd’une prestation de service', Stage: 'd’un stage', 'Bénévolat': 'd’une mission bénévole' };
+const MOIS_FR = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+const dateLong = iso => { if (!iso) return ''; const [y, m, d] = String(iso).slice(0, 10).split('-').map(Number); return `${d === 1 ? '1er' : d} ${MOIS_FR[m - 1]} ${y}`; };
+
+function attestationHTML(a) {
+  const p = P(), fem = a.civilite !== 'M.', civ = { 'M.': 'Monsieur', Mme: 'Madame', Mlle: 'Mademoiselle' }[a.civilite] || a.civilite;
+  const certificat = a.type === 'certificat', il = fem ? 'elle' : 'il';
+  const who = `${civ} <b>${esc(String(a.nom).toUpperCase())} ${esc(a.prenoms || '')}</b>`;
+  const naiss = a.date_naissance ? `, né${fem ? 'e' : ''} le ${dateLong(a.date_naissance)}${a.lieu_naissance ? ' à ' + esc(a.lieu_naissance) : ''},` : '';
+  const contrat = a.contrat && ATT_CONTRAT_TXT[a.contrat] ? ` dans le cadre ${ATT_CONTRAT_TXT[a.contrat]}` : '';
+  const periode = certificat ? `a travaillé au sein de notre institut du <b>${dateLong(a.date_debut)}</b> au <b>${dateLong(a.date_fin)}</b>` : `travaille au sein de notre institut depuis le <b>${dateLong(a.date_debut)}</b>`;
+  const pe = 'margin:0 0 14px;text-align:justify';
+  const coords = [p.tel1 || p.tel2 ? 'Tél : ' + esc([p.tel1, p.tel2].filter(Boolean).join(' / ')) : '', p.email ? esc(p.email) : '', p.nif ? 'NIF : ' + esc(p.nif) : '', p.stat ? 'STAT : ' + esc(p.stat) : ''].filter(Boolean).join(' · ');
+  const annule = a.statut === 'annule' ? `<div style="text-align:center;color:#A92B3A;font-weight:bold;border:2px solid #A92B3A;padding:6px;margin:0 0 14px;font-size:13px">DOCUMENT ANNULÉ${a.motif_annulation ? ' — ' + esc(a.motif_annulation) : ''}</div>` : '';
+  return `<div style="font-family:Arial,Helvetica,sans-serif;color:#16203A;width:100%;max-width:720px;margin:0 auto;padding:8px 14px;font-size:14px;line-height:1.7">
+  <table width="100%" cellspacing="0" cellpadding="0" style="border-bottom:3px solid #F5CB4A;padding-bottom:10px;margin-bottom:6px"><tr>
+   <td width="110" valign="middle"><img src="__LOGO__" width="96" alt=""></td>
+   <td align="right" valign="middle" style="font-size:12px;color:#41507A;line-height:1.5"><b style="font-size:17px;color:#14238A">${esc(p.nom)}</b><br>${esc(p.slogan || '')}<br>${esc(p.adresse)}<br>${coords}</td></tr></table>
+  ${annule}
+  <div style="text-align:center;margin:38px 0 4px;font-size:25px;font-weight:bold;letter-spacing:2px;color:#14238A">${certificat ? 'CERTIFICAT DE TRAVAIL' : 'ATTESTATION DE TRAVAIL'}</div>
+  <div style="text-align:center;font-size:12px;color:#5F6B85;margin-bottom:6px">N° ${esc(a.numero)}</div>
+  <div style="width:70px;height:3px;background:#A92B3A;margin:0 auto 34px"></div>
+  <p style="${pe}">La direction de <b>${esc(p.nom)}</b>, centre de formation en anglais situé ${esc(p.adresse)}, certifie par la présente que ${who}${naiss} ${periode}, en qualité de <b>${esc(a.poste)}</b>${contrat}.</p>
+  ${a.missions ? `<p style="${pe}"><b>Missions confiées :</b> ${esc(a.missions)}</p>` : ''}
+  ${certificat && num(a.libre) ? `<p style="${pe}">À l’issue de cette période, ${il} quitte l’institut <b>libre de tout engagement</b>.</p>` : ''}
+  <p style="${pe}">${certificat ? 'Le présent certificat' : 'La présente attestation'} est délivré${certificat ? '' : 'e'} à ${fem ? 'l’intéressée' : 'l’intéressé'}, à ${fem ? 'sa' : 'sa'} demande, pour servir et valoir ce que de droit.</p>
+  <div style="text-align:right;margin:30px 0 4px">Fait à ${esc(a.lieu || 'Antananarivo')}, le ${dateLong(String(a.date).slice(0, 10))}</div>
+  <table width="100%" cellspacing="0" cellpadding="0" style="margin-top:6px"><tr>
+   <td width="50%" valign="top" style="font-size:11.5px;color:#5F6B85;padding-top:4px">Cachet de l’institut</td>
+   <td width="50%" valign="top" align="center"><b>Pour l’institut</b><br><span style="font-size:12.5px">${esc(a.fonction || 'La Direction')}</span><div style="height:62px"></div><b>${esc(a.signataire)}</b></td></tr></table>
+  <div style="margin-top:26px;text-align:center;font-size:10.5px;color:#7a869f;border-top:1px dashed #bbb;padding-top:8px">Document n° ${esc(a.numero)} délivré par ${esc(p.nom)} — toute copie doit porter le cachet et la signature de l’institut.</div></div>`;
+}
+const attestationDoc = a => `<html><head><meta charset="utf-8"><style>body{margin:22px 30px;font-family:Arial,Helvetica,sans-serif}</style></head><body>${attestationHTML(a)}</body></html>`;
+const attTitre = a => a.type === 'certificat' ? 'Certificat de travail' : 'Attestation de travail';
+
+function attTable() {
+  const q = (S.f.aq || '').toLowerCase(); const list = (D.attestations || []).filter(a => !q || `${a.numero} ${a.nom} ${a.prenoms} ${a.poste}`.toLowerCase().includes(q)).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  if (!list.length) return empty('Aucun document', 'Clique sur « Nouveau certificat » pour en créer un.');
+  return `<div class="tablewrap"><table><thead><tr><th>N°</th><th>Personne</th><th>Poste</th><th>Période</th><th>Type</th><th>Remise</th><th></th></tr></thead><tbody>${list.map(a => {
+    const remise = a.statut === 'annule' ? '<span class="pill bad">annulé</span>' : (num(a.email_envoye) ? '<span class="pill ok">envoyé par e-mail</span>' : (a.email ? '<span class="pill warn">e-mail à envoyer</span>' : '<span class="pill gray">papier / PDF</span>'));
+    return `<tr><td class="nowrap"><b>${esc(a.numero)}</b><div class="small muted">${fmtDate(String(a.date).slice(0, 10))}</div></td><td><b>${esc(String(a.nom).toUpperCase())} ${esc(a.prenoms || '')}</b>${a.email ? `<div class="small muted">${esc(a.email)}</div>` : ''}</td><td>${esc(a.poste)}</td><td class="small nowrap">${fmtDate(a.date_debut)} → ${a.date_fin ? fmtDate(a.date_fin) : '<b>en poste</b>'}</td><td class="small">${attTitre(a)}</td><td>${remise}</td>
+    <td class="right nowrap"><button class="btn sm" data-act="attView" data-id="${a.id}">${ic('print')} Voir</button>${a.statut !== 'annule' && a.email ? ` <button class="btn sm" data-act="attMail" data-id="${a.id}" title="Envoyer par e-mail">${ic('send')}</button>` : ''}${a.statut !== 'annule' ? ` <button class="btn sm danger" data-act="attVoid" data-id="${a.id}" title="Annuler">${ic('trash')}</button>` : ''}</td></tr>`;
+  }).join('')}</tbody></table></div>`;
+}
+V.attestations = () => `${pageHead('Certificats de travail', 'Attestations et certificats pour le personnel : formateurs, community manager, secrétariat… PDF prêt à imprimer ou à envoyer par e-mail.', `<button class="btn primary" data-act="attForm">${ic('plus')} Nouveau certificat</button>`)}
+  <div class="card"><div class="toolbar"><input class="grow" type="search" placeholder="N°, nom, poste…" value="${esc(S.f.aq || '')}" data-filter="aq"></div><div id="attList">${attTable()}</div></div>`;
+
+function showAttestation(a, o = {}) {
+  const ov = openModal(`${o.fresh ? `<h2>✅ ${attTitre(a)} créé</h2><p class="muted">N° <b>${esc(a.numero)}</b> enregistré dans la base.</p>` : ''}
+    <div style="overflow:auto;margin:10px -6px;background:#fff;border-radius:10px">${withLogo(attestationHTML(a))}</div>
+    <div class="foot">${a.email && a.statut !== 'annule' ? `<button class="btn" id="aMail">${ic('send')} Envoyer en PDF par e-mail</button>` : ''}<button class="btn primary" id="aPrint">${ic('print')} Imprimer / enregistrer en PDF</button><button class="btn" data-act="closeModal">Fermer</button></div>`, { wide: true, nofocus: true });
+  $('#aPrint', ov).onclick = () => printHTML(attestationHTML(a));
+  const mb = $('#aMail', ov); if (mb) mb.onclick = wrap(async () => { mb.disabled = true; try { await sendAttestationMail(a); } finally { mb.disabled = false; } });
+}
+async function sendAttestationMail(a) {
+  const p = P(); if (!a.email || !emailOK(a.email)) throw new Error('Pas d’adresse e-mail valide pour cette personne.');
+  const pr = (a.prenoms || a.nom).split(' ')[0];
+  const body = `Bonjour ${pr},\n\nVous trouverez en pièce jointe votre ${attTitre(a).toLowerCase()} (n° ${a.numero}), au format PDF.\n\nNous vous remercions pour votre collaboration au sein de ${p.nom}.\n\nCordialement,`;
+  await api('sendAttestation', { id: a.id, subject: `${attTitre(a)} n° ${a.numero} — ${p.nom}`, html: bodyToHTML(body), att_html: attestationDoc(a), logo: LOGO });
+  await refresh(true); render(); toast(DEMO ? 'Démo : e-mail simulé (rien n’est envoyé).' : `${attTitre(a)} envoyé à ${a.email}`, 'ok');
+}
+
 /* ===== Appel & séances ===== */
 function attInit(gid, date) {
   const g = by(D.groupes, gid); if (!g) { S.att = null; return; }
@@ -1237,6 +1328,7 @@ const NAV = [
   { sec: 'Pilotage' }, { id: 'dashboard', t: 'Tableau de bord', i: 'home' },
   { sec: 'Scolarité' }, { id: 'inscriptions', t: 'Nouvelle inscription', i: 'userplus' }, { id: 'etudiants', t: 'Étudiants', i: 'users' }, { id: 'recus', t: 'Reçus', i: 'receipt' }, { id: 'paiements', t: 'Paiements & échéances', i: 'wallet' }, { id: 'presences', t: 'Appel & séances', i: 'check' },
   { sec: 'Organisation' }, { id: 'vagues', t: 'Vagues', i: 'calendar' }, { id: 'historique', t: 'Historique des promotions', i: 'chart' }, { id: 'groupes', t: 'Groupes & horaires', i: 'grid' }, { id: 'formateurs', t: 'Formateurs', i: 'award' },
+  { sec: 'Personnel' }, { id: 'attestations', t: 'Certificats de travail', i: 'award', admin: 1 },
   { sec: 'Contenu' }, { id: 'cours', t: 'Livre & programme', i: 'book' }, { id: 'apps', t: 'Applications', i: 'phone', soon: 1 },
   { sec: 'Communication' }, { id: 'mails', t: 'E-mails', i: 'mail' },
   { sec: 'Administration' }, { id: 'suivis', t: 'Suivis & rapports', i: 'chart' }, { id: 'journal', t: 'Journal', i: 'shield', admin: 1 }, { id: 'parametres', t: 'Paramètres', i: 'settings', admin: 1 }
@@ -1345,6 +1437,41 @@ const A = {
     const warn = t === 'etudiants' ? ' Ses présences seront supprimées ; ses reçus restent archivés.' : t === 'vagues' || t === 'groupes' ? ' Les étudiants rattachés ne seront pas supprimés.' : '';
     secure(label + '.' + warn, async code => { await api('remove', { table: t, id: d.id, code }); closeModal(); $$('#overlays .overlay').forEach(o => o.remove()); await refresh(); toast('Supprimé.', 'ok'); }, { cta: 'Supprimer définitivement' });
   },
+  attForm: () => {
+    const last = [...(D.attestations || [])].sort((a, b) => String(b.date).localeCompare(String(a.date)))[0] || {};
+    const src = [['', 'Saisie libre (personne qui n’est pas dans la liste)'], ...D.formateurs.map(f => ['f:' + f.id, 'Formateur · ' + f.nom]), ...D.utilisateurs.map(u => ['u:' + u.id, 'Utilisateur · ' + u.nom + ' (' + u.role + ')'])];
+    const ov = openModal(`<h2>Nouveau certificat de travail</h2><p class="muted">Sans date de fin : <b>attestation de travail</b> (la personne est toujours en poste). Avec une date de fin : <b>certificat de travail</b>.</p>
+    <form data-form="attestation"><div class="form" style="grid-template-columns:1fr 1fr">
+    ${fld('Remplir à partir de', 'source', '', { type: 'select', options: src, w: 'w6', opt: 1 })}
+    ${fld('Civilité', 'civilite', 'M.', { type: 'select', options: [['M.', 'Monsieur'], ['Mme', 'Madame'], ['Mlle', 'Mademoiselle']] })}
+    ${fld('Nom', 'nom', '', { req: 1 })}${fld('Prénoms', 'prenoms', '', { opt: 1 })}
+    ${fld('Né(e) le', 'date_naissance', '', { type: 'date', opt: 1 })}${fld('Lieu de naissance', 'lieu_naissance', '', { opt: 1 })}
+    <div class="f w6"><label>Poste occupé</label><input name="poste" list="attPostes" required placeholder="Choisis ou écris le poste"><datalist id="attPostes">${ATT_POSTES.map(x => `<option value="${esc(x)}">`).join('')}</datalist></div>
+    ${fld('Type de contrat', 'contrat', '', { type: 'select', options: ATT_CONTRATS, opt: 1 })}
+    ${fld('E-mail de la personne', 'email', '', { type: 'email', opt: 1, hint: 'Pour lui envoyer le PDF.' })}
+    ${fld('Date de début', 'date_debut', '', { type: 'date', req: 1 })}${fld('Date de fin', 'date_fin', '', { type: 'date', opt: 1, hint: 'Laisser vide = toujours en poste.' })}
+    ${fld('Missions confiées', 'missions', '', { type: 'textarea', w: 'w6', opt: 1, ph: 'Se remplit selon le poste, tu peux modifier.' })}
+    <label class="f w6" style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" name="libre" style="width:auto" checked> Certificat de fin : « libre de tout engagement »</label>
+    ${fld('Signataire (nom)', 'signataire', last.signataire || '', { req: 1, ph: 'Nom de la personne qui signe' })}${fld('Fonction du signataire', 'fonction', last.fonction || 'Directeur', { opt: 1 })}
+    ${fld('Fait à', 'lieu', last.lieu || 'Antananarivo')}
+    <label class="f w6" style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" name="envoyer" style="width:auto"> Envoyer le PDF par e-mail dès la création (si une adresse est renseignée)</label>
+    </div><div class="foot"><button type="button" class="btn" data-act="closeModal">Annuler</button><button class="btn primary">${ic('plus')} Créer le document</button></div></form>`, { wide: true });
+    const f = $('form', ov), miss = f.missions; let dirty = false; miss.addEventListener('input', () => { dirty = true; });
+    f.poste.addEventListener('input', () => { if (!dirty && ATT_MISSIONS[f.poste.value]) miss.value = ATT_MISSIONS[f.poste.value]; });
+    f.source.addEventListener('change', () => {
+      const [k, id] = f.source.value.split(':'); if (!k) return;
+      const x = by(k === 'f' ? D.formateurs : D.utilisateurs, id); if (!x) return;
+      f.nom.value = x.nom || ''; f.prenoms.value = ''; if (x.email) f.email.value = x.email;
+      const poste = k === 'f' ? 'Formateur d’anglais' : (x.role === 'admin' ? 'Administrateur' : 'Secrétaire / Gestionnaire'); f.poste.value = poste; if (!dirty) miss.value = ATT_MISSIONS[poste] || '';
+      toast('Vérifie le nom et les prénoms avant de créer le document.', 'ok');
+    });
+  },
+  attView: d => showAttestation(by(D.attestations, d.id)),
+  attMail: wrap(async d => { await sendAttestationMail(by(D.attestations, d.id)); }),
+  attVoid: d => {
+    const a = by(D.attestations, d.id);
+    secure(`Annuler ${attTitre(a).toLowerCase()} ${a.numero} (${a.nom})`, async (code, fd) => { await api('voidAttestation', { id: d.id, code, motif: fd.motif }); await refresh(); toast('Document annulé.', 'ok'); }, { cta: 'Annuler le document', extra: `<div class="f" style="margin-top:12px"><label>Motif de l’annulation</label><input type="text" name="motif" required placeholder="Ex : erreur de date"></div>` });
+  },
   voidReceipt: d => {
     const r = by(D.recus, d.id);
     secure(`Annuler le reçu ${r.numero} (${fmtMoney(r.montant)})`, async (code, fd) => { await api('voidRecu', { id: d.id, code, motif: fd.motif }); await refresh(); toast('Reçu annulé.', 'ok'); }, { cta: 'Annuler le reçu', extra: `<div class="f" style="margin-top:12px"><label>Motif de l’annulation</label><input type="text" name="motif" required placeholder="Ex : erreur de montant"></div>` });
@@ -1428,6 +1555,16 @@ async function saveAttendance(silent) {
 
 /* ---------- formulaires ---------- */
 const FORMS = {
+  async attestation(form) {
+    const f = formData(form);
+    if (!f.nom || !f.poste || !f.date_debut || !f.signataire) throw new Error('Nom, poste, date de début et signataire sont obligatoires.');
+    if (f.date_fin && f.date_fin < f.date_debut) throw new Error('La date de fin est avant la date de début.');
+    if (f.email && !emailOK(f.email)) throw new Error('Adresse e-mail invalide (ou laisse vide).');
+    const rec = { civilite: f.civilite, nom: f.nom, prenoms: f.prenoms || '', date_naissance: f.date_naissance || '', lieu_naissance: f.lieu_naissance || '', poste: f.poste, contrat: f.contrat || '', date_debut: f.date_debut, date_fin: f.date_fin || '', missions: f.missions || '', libre: f.libre ? 1 : 0, lieu: f.lieu || 'Antananarivo', signataire: f.signataire, fonction: f.fonction || '', email: f.email || '' };
+    const r = await api('createAttestation', { rec }); const a = r.attestation;
+    await refresh(true); $$('#overlays .overlay').forEach(o => o.remove()); render(); showAttestation(a, { fresh: true });
+    if (f.envoyer && a.email) { try { await sendAttestationMail(a); } catch (e) { toast('Document créé, mais e-mail non envoyé : ' + e.message, 'err'); } }
+  },
   async register(form) {
     const f = formData(form); const g = by(D.groupes, f.groupe_id); if (!g) throw new Error('Choisis un groupe / créneau.');
     if (f.email && !emailOK(f.email)) throw new Error('Adresse e-mail invalide (ou laisse vide).');
@@ -1494,7 +1631,7 @@ document.addEventListener('submit', async e => {
 });
 document.addEventListener('input', e => {
   const t = e.target;
-  if (t.dataset.filter) { S.f[t.dataset.filter] = t.value; if (t.dataset.filter === 'rq' || t.dataset.filter === 'rstatut') $('#recList').innerHTML = receiptTable(); else if (t.dataset.filter === 'vague' || t.dataset.filter === 'groupe' || t.dataset.filter === 'q' || t.dataset.filter === 'statut') { if (t.dataset.filter === 'vague') { S.f.groupe = ''; render(); } else $('#stuList').innerHTML = studentTable(); } }
+  if (t.dataset.filter) { S.f[t.dataset.filter] = t.value; if (t.dataset.filter === 'aq') $('#attList').innerHTML = attTable(); else if (t.dataset.filter === 'rq' || t.dataset.filter === 'rstatut') $('#recList').innerHTML = receiptTable(); else if (t.dataset.filter === 'vague' || t.dataset.filter === 'groupe' || t.dataset.filter === 'q' || t.dataset.filter === 'statut') { if (t.dataset.filter === 'vague') { S.f.groupe = ''; render(); } else $('#stuList').innerHTML = studentTable(); } }
   if (t.dataset.mail) { const k = t.dataset.mail; S.mail[k] = k === 'prefix' ? t.checked : t.value; if (k === 'tpl') { const tp = MAIL_TPL[t.value]; S.mail.subject = tp.subject; S.mail.body = tp.body; render(); } else if (k === 'segment') { S.mail.ref = ''; render(); } else if (k === 'ref') render(); else if (k === 'free') { /* recalcul à la sortie du champ */ } else { updateMailPreview(); } }
   if (t.dataset.att) { S.att[t.dataset.att] = t.dataset.att === 'seance_no' || t.dataset.att === 'duree' ? Number(t.value) : t.value; }
   if (t.dataset.change === 'inscCalc') inscCalc();
