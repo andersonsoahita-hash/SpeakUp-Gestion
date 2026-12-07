@@ -1037,7 +1037,7 @@ function sigBlock() {
     <b style="font-size:13px">${t}</b><div class="hint" style="margin:2px 0 8px">${hint}</div>
     <div style="height:84px;display:flex;align-items:center;justify-content:center;background:repeating-conic-gradient(#f1f3f9 0 25%,#fff 0 50%) 0 0/14px 14px;border-radius:8px;margin-bottom:8px">${p[k] ? `<img src="${p[k]}" style="max-height:78px;max-width:100%">` : '<span class="muted small">Aucune image</span>'}</div>
     <label class="btn sm" style="cursor:pointer">${p[k] ? 'Remplacer' : 'Ajouter une image'}<input type="file" accept="image/*" data-sig="${k}" style="display:none"></label>${p[k] ? ` <button type="button" class="btn sm danger" data-act="sigDel" data-k="${k}">Retirer</button>` : ''}</div>`;
-  return `<div id="sigBlock" style="display:flex;gap:12px;flex-wrap:wrap">${one('sig_img', 'Signature', 'Photo ou scan de ta signature sur papier blanc. Le fond blanc est retiré automatiquement.')}${one('cachet_img', 'Cachet de l’institut', 'Photo ou scan du tampon officiel. Il apparaît à gauche de la signature.')}</div>`;
+  return `<div id="sigBlock" style="display:flex;gap:12px;flex-wrap:wrap">${one('sig_img', 'Signature', 'Photo ou scan de ta signature sur papier blanc. Le fond blanc est retiré automatiquement.')}${one('cachet_img', 'Cachet de l’institut (facultatif)', 'Pas obligatoire : sans image, un espace vide reste pour le tampon à la main. Sinon il apparaît à gauche de la signature.')}</div>`;
 }
 function fileToSig(file) {
   return new Promise((ok, ko) => {
@@ -1490,7 +1490,7 @@ const A = {
     ${fld('E-mail de la personne', 'email', '', { type: 'email', opt: 1, hint: 'Pour lui envoyer le PDF.' })}
     ${fld('Date de début', 'date_debut', '', { type: 'date', req: 1 })}${fld('Date de fin', 'date_fin', '', { type: 'date', opt: 1, hint: 'Laisser vide = toujours en poste.' })}
     ${fld('Missions confiées', 'missions', '', { type: 'textarea', w: 'w6', opt: 1, ph: 'Se remplit selon le poste, tu peux modifier.' })}
-    <div class="f w6"><label>Signature et cachet <span class="opt">(ajoutés automatiquement sur le document)</span></label>${sigBlock()}</div>
+    <div class="f w6"><label>Signature et cachet <span class="opt">(facultatifs : sans image, un espace est laissé pour signer et tamponner à la main)</span></label>${sigBlock()}</div>
     <label class="f w6" style="display:flex;flex-direction:row;gap:8px;align-items:center;justify-content:flex-start;text-align:left;font-weight:600"><input type="checkbox" name="libre" style="width:auto;flex:none" checked> Certificat de fin : « libre de tout engagement »</label>
     ${fld('Signataire (nom)', 'signataire', last.signataire || '', { req: 1, ph: 'Nom de la personne qui signe' })}${fld('Fonction du signataire', 'fonction', last.fonction || 'Directeur', { opt: 1 })}
     ${fld('Fait à', 'lieu', last.lieu || 'Antananarivo')}
