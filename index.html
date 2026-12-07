@@ -1108,7 +1108,7 @@ function attestationHTML(a) {
   const annule = a.statut === 'annule' ? `<div style="position:absolute;top:128px;right:60px;transform:rotate(8deg);color:${RED};font-weight:bold;border:3px solid ${RED};padding:6px 16px;font-size:20px;letter-spacing:3px;font-family:${SANS}">ANNULÉ${a.motif_annulation ? '<div style="font-size:11px;letter-spacing:0">' + esc(a.motif_annulation) + '</div>' : ''}</div>` : '';
   return `<div class="attPage" style="position:relative;width:1060px;height:730px;box-sizing:border-box;border:2px solid ${NAVY};padding:5px;background:#fff;font-family:${FONT};color:#16203A;overflow:hidden">
  <div style="position:relative;border:1px solid ${GOLD};height:100%;box-sizing:border-box;padding:16px 54px 0">
-  ${annule}<div class="attBody">
+  ${annule}${a.preview ? `<div style="position:absolute;left:0;right:0;top:250px;text-align:center;transform:rotate(-14deg);font-size:130px;font-weight:bold;letter-spacing:12px;color:rgba(20,35,138,.07);font-family:Arial,Helvetica,sans-serif;pointer-events:none">APERÇU</div>` : ''}<div class="attBody">
   <table width="100%" cellspacing="0" cellpadding="0"><tr>
    <td width="110" valign="middle"><img src="__LOGO__" width="80" alt=""></td>
    <td align="right" valign="middle" style="font-size:12px;color:#41507A;line-height:1.5;font-family:${SANS}"><b style="font-size:17px;color:${NAVY}">${esc(p.nom)}</b><br><i style="color:${GREY}">${esc(p.slogan || '')}</i><br>${esc(p.adresse)}<br>${coords}</td></tr></table>
@@ -1551,7 +1551,7 @@ const A = {
     ${fld('Signataire (nom)', 'signataire', last.signataire || '', { req: 1, ph: 'Nom de la personne qui signe' })}${fld('Fonction du signataire', 'fonction', last.fonction || 'Directeur', { opt: 1 })}
     ${fld('Fait à', 'lieu', last.lieu || 'Antananarivo')}
     <label class="f w6" style="display:flex;flex-direction:row;gap:8px;align-items:center;justify-content:flex-start;text-align:left;font-weight:600"><input type="checkbox" name="envoyer" style="width:auto;flex:none"> Envoyer le PDF par e-mail dès la création (si une adresse est renseignée)</label>
-    </div><div class="foot"><button type="button" class="btn" data-act="closeModal">Annuler</button><button class="btn primary">${ic('plus')} Créer le document</button></div></form>`, { wide: true });
+    </div><div class="foot"><button type="button" class="btn" data-act="closeModal">Annuler</button><button type="button" class="btn" data-act="attPreview">${ic('print')} Aperçu</button><button class="btn primary">${ic('plus')} Créer le document</button></div></form>`, { wide: true });
     const f = $('form', ov), miss = f.missions;
     const dn = () => { const [j, m, y] = ['j', 'm', 'a'].map(k => $(`[data-dn=${k}]`, f).value); f.date_naissance.value = j && m && y ? `${y}-${String(m).padStart(2, '0')}-${String(j).padStart(2, '0')}` : ''; };
     $$('[data-dn]', f).forEach(x => x.addEventListener('change', dn));
@@ -1568,6 +1568,7 @@ const A = {
     });
   },
   sigDel: wrap(async d => { await api('saveParams', { params: { [d.k]: '' } }); await refresh(true); const b = $('#sigBlock'); if (b) b.outerHTML = sigBlock(); toast('Image retirée.', 'ok'); }),
+  attPreview: () => { try { showPreview($('form[data-form=attestation]')); } catch (e) { toast(e.message, 'err'); } },
   attView: d => showAttestation(by(D.attestations, d.id)),
   attMail: wrap(async d => { await sendAttestationMail(by(D.attestations, d.id)); }),
   attVoid: d => {
@@ -1656,13 +1657,27 @@ async function saveAttendance(silent) {
 }
 
 /* ---------- formulaires ---------- */
+function attRecFromForm(form) {
+  const f = formData(form);
+  if (!f.nom || !f.poste || !f.date_debut || !f.signataire) throw new Error('Nom, poste, date de début et signataire sont obligatoires.');
+  if (f.date_fin && f.date_fin < f.date_debut) throw new Error('La date de fin est avant la date de début.');
+  if (f.email && !emailOK(f.email)) throw new Error('Adresse e-mail invalide (ou laisse vide).');
+  return { civilite: f.civilite, nom: f.nom.toUpperCase(), prenoms: titleCase(f.prenoms || ''), date_naissance: f.date_naissance || '', lieu_naissance: f.lieu_naissance || '', poste: f.poste, contrat: f.contrat || '', date_debut: f.date_debut, date_fin: f.date_fin || '', missions: f.missions || '', libre: f.libre ? 1 : 0, lieu: f.lieu || 'Antananarivo', signataire: f.signataire, fonction: f.fonction || '', email: f.email || '' };
+}
+function showPreview(form) {
+  const rec = attRecFromForm(form);
+  const a = { ...rec, id: 'preview', numero: 'APERÇU', date: nowISO(), type: rec.date_fin ? 'certificat' : 'attestation', statut: 'valide', preview: 1 };
+  const ov = openModal(`<h2>Aperçu avant création</h2><p class="muted">Rien n’est enregistré ni compté tant que tu n’as pas cliqué sur « Créer le document ». Le numéro (ATT-AAAA-NNNN) est attribué à la création.</p>
+    <div id="attPrev" style="overflow:hidden;margin:10px 0;border-radius:6px;box-shadow:0 2px 14px rgba(20,35,138,.18);background:#fff"><div id="attPrevIn" style="transform-origin:top left;width:1060px">${withLogo(attestationHTML(a))}</div></div>
+    <div class="foot"><button class="btn" data-act="closeModal">← Modifier</button><button class="btn primary" id="pvCreate">${ic('plus')} Créer le document${rec.email ? ' (' + (new FormData(form).get('envoyer') ? 'et l’envoyer' : 'sans envoi') + ')' : ''}</button></div>`, { wide: true, nofocus: true });
+  fitAtt($('.attPage', ov));
+  const fit = () => { const el = $('#attPrev', ov); if (!el) return; const sc = Math.min(1, el.clientWidth / 1060); $('#attPrevIn', ov).style.transform = `scale(${sc})`; el.style.height = Math.round(730 * sc) + 'px'; };
+  setTimeout(fit, 30);
+  $('#pvCreate', ov).onclick = () => { ov.remove(); form.requestSubmit(); };
+}
 const FORMS = {
   async attestation(form) {
-    const f = formData(form);
-    if (!f.nom || !f.poste || !f.date_debut || !f.signataire) throw new Error('Nom, poste, date de début et signataire sont obligatoires.');
-    if (f.date_fin && f.date_fin < f.date_debut) throw new Error('La date de fin est avant la date de début.');
-    if (f.email && !emailOK(f.email)) throw new Error('Adresse e-mail invalide (ou laisse vide).');
-    const rec = { civilite: f.civilite, nom: f.nom.toUpperCase(), prenoms: titleCase(f.prenoms || ''), date_naissance: f.date_naissance || '', lieu_naissance: f.lieu_naissance || '', poste: f.poste, contrat: f.contrat || '', date_debut: f.date_debut, date_fin: f.date_fin || '', missions: f.missions || '', libre: f.libre ? 1 : 0, lieu: f.lieu || 'Antananarivo', signataire: f.signataire, fonction: f.fonction || '', email: f.email || '' };
+    const rec = attRecFromForm(form), f = formData(form);
     const r = await api('createAttestation', { rec }); const a = r.attestation;
     await refresh(true); $$('#overlays .overlay').forEach(o => o.remove()); render(); showAttestation(a, { fresh: true });
     if (f.envoyer && a.email) { try { await sendAttestationMail(a); } catch (e) { toast('Document créé, mais e-mail non envoyé : ' + e.message, 'err'); } }
