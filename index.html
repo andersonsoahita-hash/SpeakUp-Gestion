@@ -417,7 +417,7 @@ const DEFAULT_PARAMS = {
   tel1: '037 98 682 39', tel2: '038 01 407 84', email: '', web: '', nif: '', stat: '', url_site: '',
   prefixe_recu: 'SPK', prix_defaut: '0', capacite_defaut: '12', delai_defaut_jours: '30', alerte_jours: '7', duree_mois: '2',
   email_approbation: '', mention_recu: 'Ce reçu est à conserver. Les frais versés ne sont pas remboursables après le début de la formation.',
-  programme: 'Formation d’anglais — 2 mois (Let’s Speak English)'
+  programme: 'Formation d’anglais — 2 mois (Let’s Speak English)', sig_img: '', cachet_img: ''
 };
 
 /* ---------- accès données / règles métier ---------- */
@@ -992,7 +992,7 @@ V.inscriptions = () => {
    <div class="f w2" id="inscEchBox"><label>Date limite pour le solde</label><input type="date" name="echeance" id="inscEch" value="${addDays(today(), num(p.delai_defaut_jours) || 30)}"><div class="hint">Paiement différé : une alerte est levée à l’approche de cette date.</div></div>
    <div class="f w2"><label>Mode de paiement</label><select name="mode">${MODES_PAIEMENT.map(m => `<option>${m}</option>`).join('')}</select></div>
    <div class="f w4">${''}<label>Référence <span class="opt">(facultatif)</span></label><input type="text" name="reference" placeholder="N° de transaction Mvola / Orange Money, n° de chèque…"></div>
-   <div class="f w6"><label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" name="auto_mail" checked style="width:auto"> Envoyer aussi le reçu par e-mail (si une adresse est renseignée)</label></div>
+   <div class="f w6"><label style="display:flex;flex-direction:row;gap:8px;align-items:center;justify-content:flex-start;text-align:left;font-weight:600"><input type="checkbox" name="auto_mail" checked style="width:auto"> Envoyer aussi le reçu par e-mail (si une adresse est renseignée)</label></div>
   </div>
   <div class="foot" style="display:flex;justify-content:flex-end;margin-top:18px;gap:8px"><button type="reset" class="btn" data-act="nav" data-id="dashboard">Annuler</button><button class="btn primary" id="regBtn">${ic('receipt')} Enregistrer et générer le reçu</button></div></form>`;
 };
@@ -1028,6 +1028,43 @@ function receiptTable() {
 V.recus = () => `${pageHead('Reçus', 'Chaque inscription et chaque versement génère un reçu numéroté, enregistré dans la base.')}
   <div class="card"><div class="toolbar"><input class="grow" type="search" placeholder="N° de reçu, nom, matricule…" value="${esc(S.f.rq)}" data-filter="rq"><select data-filter="rstatut"><option value="">Tous</option><option value="valide" ${S.f.rstatut === 'valide' ? 'selected' : ''}>Valides</option><option value="annule" ${S.f.rstatut === 'annule' ? 'selected' : ''}>Annulés</option></select></div><div id="recList">${receiptTable()}</div></div>`;
 
+
+
+/* ===== Signature & cachet (stockés une fois dans les paramètres) ===== */
+function sigBlock() {
+  const p = P(), one = (k, t, hint) => `<div style="flex:1;min-width:220px;border:1px dashed var(--line,#c9d0e3);border-radius:12px;padding:12px;background:#fff">
+    <b style="font-size:13px">${t}</b><div class="hint" style="margin:2px 0 8px">${hint}</div>
+    <div style="height:84px;display:flex;align-items:center;justify-content:center;background:repeating-conic-gradient(#f1f3f9 0 25%,#fff 0 50%) 0 0/14px 14px;border-radius:8px;margin-bottom:8px">${p[k] ? `<img src="${p[k]}" style="max-height:78px;max-width:100%">` : '<span class="muted small">Aucune image</span>'}</div>
+    <label class="btn sm" style="cursor:pointer">${p[k] ? 'Remplacer' : 'Ajouter une image'}<input type="file" accept="image/*" data-sig="${k}" style="display:none"></label>${p[k] ? ` <button type="button" class="btn sm danger" data-act="sigDel" data-k="${k}">Retirer</button>` : ''}</div>`;
+  return `<div id="sigBlock" style="display:flex;gap:12px;flex-wrap:wrap">${one('sig_img', 'Signature', 'Photo ou scan de ta signature sur papier blanc. Le fond blanc est retiré automatiquement.')}${one('cachet_img', 'Cachet de l’institut', 'Photo ou scan du tampon officiel. Il apparaît à gauche de la signature.')}</div>`;
+}
+function fileToSig(file) {
+  return new Promise((ok, ko) => {
+    const url = URL.createObjectURL(file), im = new Image();
+    im.onerror = () => { URL.revokeObjectURL(url); ko(new Error('Image illisible. Utilise un fichier PNG ou JPG.')); };
+    im.onload = () => {
+      URL.revokeObjectURL(url);
+      let w = Math.min(340, im.width);
+      for (let i = 0; i < 6; i++) {
+        const h = Math.max(1, Math.round(im.height * w / im.width)), c = document.createElement('canvas'); c.width = w; c.height = h;
+        const x = c.getContext('2d'); x.drawImage(im, 0, 0, w, h);
+        const d = x.getImageData(0, 0, w, h), a = d.data;
+        for (let j = 0; j < a.length; j += 4) { const m = Math.min(a[j], a[j + 1], a[j + 2]); if (m > 225) a[j + 3] = 0; else if (m > 175) a[j + 3] = Math.round(a[j + 3] * (225 - m) / 50); }
+        x.putImageData(d, 0, 0); const u = c.toDataURL('image/png');
+        if (u.length < 42000) return ok(u);
+        w = Math.round(w * 0.75);
+      }
+      ko(new Error('Image trop détaillée. Essaie une photo plus simple ou plus petite.'));
+    };
+    im.src = url;
+  });
+}
+document.addEventListener('change', async e => {
+  const t = e.target; if (!t.dataset || !t.dataset.sig) return;
+  const f = t.files && t.files[0]; if (!f) return;
+  try { const u = await fileToSig(f); await api('saveParams', { params: { [t.dataset.sig]: u } }); await refresh(true); const b = $('#sigBlock'); if (b) b.outerHTML = sigBlock(); toast('Image enregistrée.', 'ok'); }
+  catch (er) { toast(er.message, 'err'); } finally { t.value = ''; }
+});
 
 /* ===== Certificats de travail (personnel) ===== */
 const ATT_POSTES = ['Formateur d’anglais', 'Community Manager', 'Secrétaire / Gestionnaire', 'Responsable pédagogique', 'Agent d’accueil', 'Assistant(e) administratif(ve)', 'Administrateur'];
@@ -1069,8 +1106,8 @@ function attestationHTML(a) {
   <p style="${pe}">${certificat ? 'Le présent certificat' : 'La présente attestation'} est délivré${certificat ? '' : 'e'} à ${fem ? 'l’intéressée' : 'l’intéressé'}, à ${fem ? 'sa' : 'sa'} demande, pour servir et valoir ce que de droit.</p>
   <div style="text-align:right;margin:30px 0 4px">Fait à ${esc(a.lieu || 'Antananarivo')}, le ${dateLong(String(a.date).slice(0, 10))}</div>
   <table width="100%" cellspacing="0" cellpadding="0" style="margin-top:6px"><tr>
-   <td width="50%" valign="top" style="font-size:11.5px;color:#5F6B85;padding-top:4px">Cachet de l’institut</td>
-   <td width="50%" valign="top" align="center"><b>Pour l’institut</b><br><span style="font-size:12.5px">${esc(a.fonction || 'La Direction')}</span><div style="height:62px"></div><b>${esc(a.signataire)}</b></td></tr></table>
+   <td width="50%" valign="bottom" style="font-size:11.5px;color:#5F6B85;padding-top:4px">${p.cachet_img ? `<img src="${p.cachet_img}" style="max-height:120px;max-width:200px" alt="Cachet">` : 'Cachet de l’institut'}</td>
+   <td width="50%" valign="top" align="center"><b>Pour l’institut</b><br><span style="font-size:12.5px">${esc(a.fonction || 'La Direction')}</span>${p.sig_img ? `<div style="height:78px;padding-top:4px"><img src="${p.sig_img}" style="max-height:72px;max-width:190px" alt="Signature"></div>` : '<div style="height:62px"></div>'}<b>${esc(a.signataire)}</b></td></tr></table>
   <div style="margin-top:26px;text-align:center;font-size:10.5px;color:#7a869f;border-top:1px dashed #bbb;padding-top:8px">Document n° ${esc(a.numero)} délivré par ${esc(p.nom)} — toute copie doit porter le cachet et la signature de l’institut.</div></div>`;
 }
 const attestationDoc = a => `<html><head><meta charset="utf-8"><style>body{margin:22px 30px;font-family:Arial,Helvetica,sans-serif}</style></head><body>${attestationHTML(a)}</body></html>`;
@@ -1131,7 +1168,7 @@ V.presences = () => {
      <div class="f"><label>Formateur</label><select data-att="formateur_id">${opts(D.formateurs, x => x.id, x => x.nom, A.formateur_id, '—')}</select></div>
      <div class="f"><label>Durée (h)</label><input type="number" step="0.25" min="0.5" value="${A.duree}" data-att="duree"></div>
      <div class="f" style="grid-column:1/-1"><label>Note <span class="opt">(facultatif)</span></label><input type="text" value="${esc(A.note)}" data-att="note" placeholder="Ex : exercices 3 et 4 à reprendre"></div>
-     <div class="f" style="grid-column:1/-1"><label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" style="width:auto" ${A.unlock ? 'checked' : ''} data-att-chk="unlock"> Débloquer cette leçon pour les étudiants du groupe</label></div></div>
+     <div class="f" style="grid-column:1/-1"><label style="display:flex;flex-direction:row;gap:8px;align-items:center;justify-content:flex-start;text-align:left;font-weight:600"><input type="checkbox" style="width:auto" ${A.unlock ? 'checked' : ''} data-att-chk="unlock"> Débloquer cette leçon pour les étudiants du groupe</label></div></div>
     <button class="btn accent" style="margin-top:12px" data-act="closeSession">${ic('unlock')} Valider la séance donnée</button></div>
     <div class="card"><div class="card-head"><h3>Dernières séances</h3></div>${hist.length ? hist.map(s => `<div style="padding:6px 0;border-bottom:1px solid var(--line)" class="small"><b>${fmtDate(s.date)}</b> · séance ${s.seance_no} — ${esc(lecon(s.seance_no)?.titre || '')}<div class="muted">${esc(by(D.formateurs, s.formateur_id)?.nom || '')} · ${s.presents} présents · ${s.duree} h</div></div>`).join('') : '<div class="muted small">Aucune séance enregistrée.</div>'}</div></div></div>`;
 };
@@ -1276,6 +1313,7 @@ V.parametres = () => {
     <div class="fsec">Formation & reçus</div>
     ${fld('Intitulé du programme', 'programme', p.programme, { w: 'w6' })}${fld('Préfixe des reçus', 'prefixe_recu', p.prefixe_recu, { hint: 'Ex : SPK → SPK-2026-0001' })}${fld('Prix par défaut (Ar)', 'prix_defaut', p.prix_defaut, { type: 'number' })}${fld('Places max par groupe', 'capacite_defaut', p.capacite_defaut, { type: 'number' })}
     ${fld('Mention en bas du reçu', 'mention_recu', p.mention_recu, { type: 'textarea', w: 'w6' })}
+    <div class="fsec">Signature & cachet (certificats de travail)</div><div class="f w6">${sigBlock()}</div>
     <div class="fsec">Sécurité</div>
     ${fld('E-mail qui reçoit les codes de validation', 'email_approbation', p.email_approbation, { type: 'email', w: 'w6', hint: 'Les suppressions et annulations demandent un code envoyé à cette adresse (double validation).' })}</div>
     <div class="foot" style="display:flex;justify-content:flex-end;margin-top:16px"><button class="btn primary">Enregistrer</button></div></form>`;
@@ -1451,10 +1489,11 @@ const A = {
     ${fld('E-mail de la personne', 'email', '', { type: 'email', opt: 1, hint: 'Pour lui envoyer le PDF.' })}
     ${fld('Date de début', 'date_debut', '', { type: 'date', req: 1 })}${fld('Date de fin', 'date_fin', '', { type: 'date', opt: 1, hint: 'Laisser vide = toujours en poste.' })}
     ${fld('Missions confiées', 'missions', '', { type: 'textarea', w: 'w6', opt: 1, ph: 'Se remplit selon le poste, tu peux modifier.' })}
-    <label class="f w6" style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" name="libre" style="width:auto" checked> Certificat de fin : « libre de tout engagement »</label>
+    <div class="f w6"><label>Signature et cachet <span class="opt">(ajoutés automatiquement sur le document)</span></label>${sigBlock()}</div>
+    <label class="f w6" style="display:flex;flex-direction:row;gap:8px;align-items:center;justify-content:flex-start;text-align:left;font-weight:600"><input type="checkbox" name="libre" style="width:auto;flex:none" checked> Certificat de fin : « libre de tout engagement »</label>
     ${fld('Signataire (nom)', 'signataire', last.signataire || '', { req: 1, ph: 'Nom de la personne qui signe' })}${fld('Fonction du signataire', 'fonction', last.fonction || 'Directeur', { opt: 1 })}
     ${fld('Fait à', 'lieu', last.lieu || 'Antananarivo')}
-    <label class="f w6" style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" name="envoyer" style="width:auto"> Envoyer le PDF par e-mail dès la création (si une adresse est renseignée)</label>
+    <label class="f w6" style="display:flex;flex-direction:row;gap:8px;align-items:center;justify-content:flex-start;text-align:left;font-weight:600"><input type="checkbox" name="envoyer" style="width:auto;flex:none"> Envoyer le PDF par e-mail dès la création (si une adresse est renseignée)</label>
     </div><div class="foot"><button type="button" class="btn" data-act="closeModal">Annuler</button><button class="btn primary">${ic('plus')} Créer le document</button></div></form>`, { wide: true });
     const f = $('form', ov), miss = f.missions; let dirty = false; miss.addEventListener('input', () => { dirty = true; });
     $$('[data-poste]', f).forEach(b => b.addEventListener('click', () => { f.poste.value = b.dataset.poste; f.poste.dispatchEvent(new Event('input')); }));
@@ -1467,6 +1506,7 @@ const A = {
       toast('Vérifie le nom et les prénoms avant de créer le document.', 'ok');
     });
   },
+  sigDel: wrap(async d => { await api('saveParams', { params: { [d.k]: '' } }); await refresh(true); const b = $('#sigBlock'); if (b) b.outerHTML = sigBlock(); toast('Image retirée.', 'ok'); }),
   attView: d => showAttestation(by(D.attestations, d.id)),
   attMail: wrap(async d => { await sendAttestationMail(by(D.attestations, d.id)); }),
   attVoid: d => {
@@ -1505,7 +1545,7 @@ const A = {
     openModal(`<h2>Ajouter un fichier</h2><form data-form="lib"><div class="form" style="grid-template-columns:1fr">${fld('Titre', 'titre', '', { req: 1, ph: 'Let’s Speak English — livre de l’élève' })}${fld('Catégorie', 'categorie', 'Livre élève', { type: 'select', options: ['Livre élève', 'Guide formateur', 'Présentation', 'Audio', 'Autre'].map(x => [x, x]) })}
     <div class="f"><label>Fichier (PDF, PowerPoint…) <span class="opt">max 14 Mo</span></label><input type="file" name="file" accept=".pdf,.ppt,.pptx,.doc,.docx,.mp3,.zip"></div>
     ${fld('…ou lien (Drive, OneDrive)', 'url', '', { type: 'url', opt: 1, ph: 'https://' })}
-    <div class="f"><label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" name="visible_formateurs" style="width:auto"> Visible par les formateurs (futur espace)</label><label style="display:flex;gap:8px;align-items:center;font-weight:600;margin-top:6px"><input type="checkbox" name="visible_eleves" style="width:auto"> Visible par les élèves (futur espace)</label></div></div>
+    <div class="f"><label style="display:flex;flex-direction:row;gap:8px;align-items:center;justify-content:flex-start;text-align:left;font-weight:600"><input type="checkbox" name="visible_formateurs" style="width:auto"> Visible par les formateurs (futur espace)</label><label style="display:flex;gap:8px;align-items:center;font-weight:600;margin-top:6px"><input type="checkbox" name="visible_eleves" style="width:auto"> Visible par les élèves (futur espace)</label></div></div>
     <div class="foot"><button type="button" class="btn" data-act="closeModal">Annuler</button><button class="btn primary" id="libBtn">Enregistrer</button></div></form>`);
   },
   saveLien: wrap(async d => { const v = $('#lien-' + d.id).value.trim(); await api('save', { table: 'groupes', rec: { id: d.id, lien: v } }); await refresh(); toast('Lien enregistré', 'ok'); }),
