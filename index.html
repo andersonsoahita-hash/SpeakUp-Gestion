@@ -1119,7 +1119,7 @@ function attestationHTML(a) {
   <div style="text-align:center;font-size:28px;font-weight:bold;color:${NAVY};margin:5px 0 5px;letter-spacing:.5px">${civ} ${NOM}${PRE ? ' ' + PRE : ''}</div>
   <div style="width:240px;height:2px;background:${GOLD};margin:0 auto 9px"></div>
   ${naissTxt ? `<div style="text-align:center;font-size:14px;font-style:italic;margin:0 0 12px">Né${fem ? 'e' : ''} le ${naissTxt}</div>` : '<div style="height:6px"></div>'}
-  <div style="text-align:center;font-size:15px;line-height:1.6;max-width:860px;margin:0 auto">${civ === 'M.' ? 'Monsieur' : civ === 'Mme' ? 'Madame' : 'Mademoiselle'} ${hl(NOM + (PRE ? ' ' + PRE : ''))} ${verbe} notre institut ${depuis}, ${qualite}.${certificat && num(a.libre) ? ` À l’issue de cette période, ${il} quitte l’institut <b>libre de tout engagement</b>.` : ''}</div>
+  <div style="text-align:center;font-size:15px;line-height:1.6;max-width:860px;margin:0 auto">${fem ? 'Elle' : 'Il'} ${verbe} notre institut ${depuis}, ${qualite}.${certificat && num(a.libre) ? ` À l’issue de cette période, ${il} quitte l’institut <b>libre de tout engagement</b>.` : ''}</div>
   ${missions}
   <div style="text-align:center;font-size:12.5px;margin-top:8px;font-style:italic">${certificat ? 'Le présent certificat' : 'La présente attestation'} est délivré${certificat ? '' : 'e'} à l’intéressé${fem ? 'e' : ''}, à sa demande, pour servir et valoir ce que de droit.</div>
   <table width="100%" cellspacing="0" cellpadding="0" style="margin-top:4px"><tr>
