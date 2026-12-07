@@ -320,6 +320,7 @@ window.SPEAKUP_CONFIG = { API_URL: "https://script.google.com/macros/s/AKfycbyw_
     <form id="loginForm" class="form" style="grid-template-columns:1fr">
       <div class="f"><label>Adresse e-mail</label><input type="email" name="email" required autocomplete="username"></div>
       <div class="f"><label>Mot de passe</label><input type="password" name="password" required autocomplete="current-password"></div>
+      <label style="display:flex;flex-direction:row;gap:8px;align-items:center;font-weight:600;text-align:left"><input type="checkbox" name="remember" checked style="width:auto;flex:none"> Rester connecté sur cet appareil</label>
       <div class="hint" id="loginErr" style="color:var(--bad);min-height:16px"></div>
       <button class="btn primary" id="loginBtn" style="justify-content:center">Se connecter</button>
     </form>
@@ -1394,7 +1395,7 @@ function showLogin() {
   $('#loginDemo').classList.toggle('hidden', !DEMO);
 }
 async function doLogout(silent) {
-  S.user = null; S.token = null; try { sessionStorage.removeItem('spk_sess'); } catch (e) { }
+  S.user = null; S.token = null; try { sessionStorage.removeItem('spk_sess'); localStorage.removeItem('spk_sess'); } catch (e) { }
   D = { parametres: {} }; TABLES.forEach(t => D[t] = []); S.att = null; showLogin();
   if (!silent) toast('Déconnecté.');
 }
@@ -1699,7 +1700,7 @@ function updateMailPreview() {
 $('#loginForm').addEventListener('submit', async e => {
   e.preventDefault(); const f = formData(e.target), b = $('#loginBtn'), err = $('#loginErr'); err.textContent = ''; b.disabled = true;
   try {
-    const r = await api('login', f); S.user = r.user; S.token = r.token; try { sessionStorage.setItem('spk_sess', JSON.stringify({ user: r.user, token: r.token })); } catch (x) { }
+    const r = await api('login', f); S.user = r.user; S.token = r.token; try { (f.remember ? localStorage : sessionStorage).setItem('spk_sess', JSON.stringify({ user: r.user, token: r.token })); } catch (x) { }
     await refresh(true); S.route = 'dashboard'; render(); e.target.reset();
   } catch (x) { err.textContent = x.message; } finally { b.disabled = false; }
 });
@@ -1720,7 +1721,7 @@ setInterval(async () => {
   $$('[data-logo]').forEach(i => { i.src = LOGO; });
   if (DEMO) Demo.init();
   try {
-    const s = JSON.parse(sessionStorage.getItem('spk_sess') || 'null');
+    const s = JSON.parse(localStorage.getItem('spk_sess') || sessionStorage.getItem('spk_sess') || 'null');
     if (s) { S.user = s.user; S.token = s.token; await refresh(true); S.route = 'dashboard'; render(); return; }
   } catch (e) { S.user = null; }
   showLogin();
