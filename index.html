@@ -1446,7 +1446,7 @@ const A = {
     ${fld('Civilité', 'civilite', 'M.', { type: 'select', options: [['M.', 'Monsieur'], ['Mme', 'Madame'], ['Mlle', 'Mademoiselle']] })}
     ${fld('Nom', 'nom', '', { req: 1 })}${fld('Prénoms', 'prenoms', '', { opt: 1 })}
     ${fld('Né(e) le', 'date_naissance', '', { type: 'date', opt: 1 })}${fld('Lieu de naissance', 'lieu_naissance', '', { opt: 1 })}
-    <div class="f w6"><label>Poste occupé</label><input name="poste" list="attPostes" required placeholder="Choisis ou écris le poste"><datalist id="attPostes">${ATT_POSTES.map(x => `<option value="${esc(x)}">`).join('')}</datalist></div>
+    <div class="f w6"><label>Poste occupé</label><input name="poste" list="attPostes" required placeholder="Choisis ou écris le poste"><datalist id="attPostes">${ATT_POSTES.map(x => `<option value="${esc(x)}">`).join('')}</datalist><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">${ATT_POSTES.map(x => `<button type="button" class="btn sm" data-poste="${esc(x)}">${esc(x)}</button>`).join('')}</div></div>
     ${fld('Type de contrat', 'contrat', '', { type: 'select', options: ATT_CONTRATS, opt: 1 })}
     ${fld('E-mail de la personne', 'email', '', { type: 'email', opt: 1, hint: 'Pour lui envoyer le PDF.' })}
     ${fld('Date de début', 'date_debut', '', { type: 'date', req: 1 })}${fld('Date de fin', 'date_fin', '', { type: 'date', opt: 1, hint: 'Laisser vide = toujours en poste.' })}
@@ -1457,6 +1457,7 @@ const A = {
     <label class="f w6" style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" name="envoyer" style="width:auto"> Envoyer le PDF par e-mail dès la création (si une adresse est renseignée)</label>
     </div><div class="foot"><button type="button" class="btn" data-act="closeModal">Annuler</button><button class="btn primary">${ic('plus')} Créer le document</button></div></form>`, { wide: true });
     const f = $('form', ov), miss = f.missions; let dirty = false; miss.addEventListener('input', () => { dirty = true; });
+    $$('[data-poste]', f).forEach(b => b.addEventListener('click', () => { f.poste.value = b.dataset.poste; f.poste.dispatchEvent(new Event('input')); }));
     f.poste.addEventListener('input', () => { if (!dirty && ATT_MISSIONS[f.poste.value]) miss.value = ATT_MISSIONS[f.poste.value]; });
     f.source.addEventListener('change', () => {
       const [k, id] = f.source.value.split(':'); if (!k) return;
